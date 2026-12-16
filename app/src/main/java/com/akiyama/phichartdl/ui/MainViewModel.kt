@@ -32,8 +32,9 @@ data class MainUiState(
     val catalogError: String? = null,
     val allSongs: List<SongInfo> = emptyList(),
     val searchQuery: String = "",
-    val selectedDifficulties: Set<Difficulty> = setOf(Difficulty.IN, Difficulty.AT),
+    val selectedDifficulties: Set<Difficulty> = setOf(Difficulty.IN, Difficulty.AT, Difficulty.SP),
     val onlyWithAt: Boolean = false,
+    val onlyWithSp: Boolean = false,
     val sortOrder: SortOrder = SortOrder.DEFAULT,
     val multiSelectMode: Boolean = false,
     val selectedSongIds: Set<String> = emptySet(),
@@ -49,12 +50,13 @@ data class MainUiState(
             val q = searchQuery.trim().lowercase()
             val base = allSongs.filter { song ->
                 val matchesAt = !onlyWithAt || song.chartFor(Difficulty.AT) != null
+                val matchesSp = !onlyWithSp || song.chartFor(Difficulty.SP) != null
                 val matchesQuery = q.isEmpty() ||
                     song.name.lowercase().contains(q) ||
                     song.composer.lowercase().contains(q) ||
                     song.id.lowercase().contains(q) ||
                     song.charts.any { it.charter.lowercase().contains(q) }
-                matchesAt && matchesQuery
+                matchesAt && matchesSp && matchesQuery
             }
             return when (sortOrder) {
                 SortOrder.DEFAULT -> base
@@ -126,6 +128,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(onlyWithAt = !it.onlyWithAt) }
     }
 
+    fun toggleOnlyWithSp() {
+        _uiState.update { it.copy(onlyWithSp = !it.onlyWithSp) }
+    }
+
     fun cycleSortOrder() {
         val entries = SortOrder.entries
         _uiState.update { state ->
@@ -136,6 +142,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openSongSheet(song: SongInfo) {
         _uiState.update { it.copy(activeSongForSheet = song) }
+        if (song.chartFor(Difficulty.SP) == null) {
+            val baseUrl = _uiState.value.preferences.rawBaseUrl
+            viewModelScope.launch {
+                if (repository.hasChartFile(baseUrl, song.id, Difficulty.SP)) {
+                    val spEntry = ChartEntry(
+                        difficulty = Difficulty.SP,
+                        levelConstant = "?",
+                        charter = "SP"
+                    )
+                    _uiState.update { state ->
+                        val updatedSongs = state.allSongs.map { item ->
+                            if (item.id == song.id && item.chartFor(Difficulty.SP) == null) {
+                                item.copy(charts = item.charts + spEntry)
+                            } else {
+                                item
+                            }
+                        }
+                        val updatedActive = state.activeSongForSheet?.let { active ->
+                            if (active.id == song.id && active.chartFor(Difficulty.SP) == null) {
+                                active.copy(charts = active.charts + spEntry)
+                            } else {
+                                active
+                            }
+                        }
+                        state.copy(allSongs = updatedSongs, activeSongForSheet = updatedActive)
+                    }
+                }
+            }
+        }
     }
 
     fun closeSongSheet() {

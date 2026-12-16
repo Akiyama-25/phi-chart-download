@@ -6,7 +6,8 @@ enum class Difficulty(val code: String, val index: Int) {
     EZ("EZ", 0),
     HD("HD", 1),
     IN("IN", 2),
-    AT("AT", 3);
+    AT("AT", 3),
+    SP("SP", 4);
 
     companion object {
         fun fromIndex(index: Int): Difficulty? = entries.firstOrNull { it.index == index }

@@ -43,7 +43,7 @@ fun SongDetailSheet(
     onDismiss: () -> Unit,
     onExportSelected: (List<ChartEntry>) -> Unit
 ) {
-    val checkedMap = remember(song.id) {
+    val checkedMap = remember(song.id, song.charts.size) {
         mutableStateMapOf<Difficulty, Boolean>().apply {
             val anyDefaultMatch = song.charts.any { it.difficulty in defaultSelected }
             song.charts.forEach { entry ->

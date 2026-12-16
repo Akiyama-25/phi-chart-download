@@ -34,7 +34,52 @@ class PhigrosRepository {
         }.getOrDefault("")
     }
 
+    private val knownSpSongIds = setOf(
+        "Message.くるぶっこちゃん"
+    )
+
+    private fun fetchSpSongIdsFromGitTree(): Set<String> {
+        return runCatching {
+            val request = Request.Builder()
+                .url("https://api.github.com/repos/7aGiven/Phigros_Resource/git/trees/chart?recursive=1")
+                .header("User-Agent", "PhiChartDL-Android/1.0")
+                .header("Accept", "application/vnd.github+json")
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@runCatching emptySet()
+                val body = response.body?.string() ?: return@runCatching emptySet()
+                val tree = JSONObject(body).optJSONArray("tree") ?: return@runCatching emptySet()
+                val result = mutableSetOf<String>()
+                for (i in 0 until tree.length()) {
+                    val item = tree.optJSONObject(i) ?: continue
+                    if (item.optString("type") != "blob") continue
+                    val path = item.optString("path")
+                    if (path.endsWith("/SP.json", ignoreCase = true)) {
+                        val folder = path.substringBefore("/")
+                        val songId = if (folder.endsWith(".0")) folder.dropLast(2) else folder
+                        if (songId.isNotEmpty()) result.add(songId)
+                    }
+                }
+                result
+            }
+        }.getOrDefault(emptySet())
+    }
+
+    suspend fun hasChartFile(baseUrl: String, songId: String, difficulty: Difficulty): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val url = buildResourceUrl(baseUrl, "chart", "$songId.0", "${difficulty.code}.json")
+                val request = Request.Builder()
+                    .url(url)
+                    .head()
+                    .header("User-Agent", "PhiChartDL-Android/1.0")
+                    .build()
+                client.newCall(request).execute().use { it.isSuccessful }
+            }.getOrDefault(false)
+        }
+
     suspend fun fetchCatalog(baseUrl: String): List<SongInfo> = withContext(Dispatchers.IO) {
+        val spSongIds = knownSpSongIds + fetchSpSongIdsFromGitTree()
         val infoText = downloadText(buildResourceUrl(baseUrl, "info", "info.tsv"))
         val diffText = downloadText(buildResourceUrl(baseUrl, "info", "difficulty.tsv"))
 
@@ -66,6 +111,17 @@ class PhigrosRepository {
                     difficulty = difficulty,
                     levelConstant = constant.trim(),
                     charter = charter
+                )
+            }.toMutableList()
+
+            if (id in spSongIds && chartEntries.none { it.difficulty == Difficulty.SP }) {
+                val spCharter = charters.getOrElse(Difficulty.SP.index) { "" }.ifBlank { "SP" }
+                chartEntries.add(
+                    ChartEntry(
+                        difficulty = Difficulty.SP,
+                        levelConstant = "?",
+                        charter = spCharter
+                    )
                 )
             }
 
