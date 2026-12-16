@@ -206,6 +206,13 @@ fun MainScreen(
                         label = { Text("仅含 AT") }
                     )
                 }
+                item {
+                    FilterChip(
+                        selected = state.onlyWithSp,
+                        onClick = viewModel::toggleOnlyWithSp,
+                        label = { Text("仅含 SP") }
+                    )
+                }
             }
 
             Row(
@@ -421,14 +428,23 @@ private fun SongCard(
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     song.charts.forEach { chart ->
+                        val isSp = chart.difficulty == Difficulty.SP
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer
+                            color = if (isSp) {
+                                MaterialTheme.colorScheme.tertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            }
                         ) {
                             Text(
                                 text = "${chart.difficulty.code} ${chart.levelConstant}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                color = if (isSp) {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                },
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
